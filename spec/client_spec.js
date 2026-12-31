@@ -249,6 +249,30 @@ describe('Client', () => {
       expect(handshakeSent()).to.equal(false)
     })
 
+    it('rejects a Zendesk host when allowedOrigins is an empty list', () => {
+      const client = new Client({
+        origin: zendeskOrigin,
+        appGuid,
+        source,
+        allowedOrigins: []
+      })
+
+      expect(client._originRejected).to.equal(true)
+      expect(handshakeSent()).to.equal(false)
+    })
+
+    it('rejects a Zendesk host when allowedOrigins is not an array', () => {
+      const client = new Client({
+        origin: zendeskOrigin,
+        appGuid,
+        source,
+        allowedOrigins: zendeskOrigin
+      })
+
+      expect(client._originRejected).to.equal(true)
+      expect(handshakeSent()).to.equal(false)
+    })
+
     it('accepts a Zendesk host that is in the app allowedOrigins list', () => {
       const client = new Client({
         origin: zendeskOrigin,
@@ -279,9 +303,19 @@ describe('Client', () => {
   })
 
   describe('#isOriginAllowedByApp', () => {
-    it('allows any origin when the app gives no list', () => {
+    it('allows any origin when the app omits the option', () => {
       expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com')).to.equal(true)
-      expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com', [])).to.equal(true)
+      expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com', undefined)).to.equal(true)
+    })
+
+    it('fails closed on an empty list', () => {
+      expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com', [])).to.equal(false)
+    })
+
+    it('fails closed on a value that is not an array', () => {
+      expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com', null)).to.equal(false)
+      expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com', 'https://a.zendesk.com')).to.equal(false)
+      expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com', { 0: 'https://a.zendesk.com', length: 1 })).to.equal(false)
     })
 
     it('only allows exact matches when the app gives a list', () => {
