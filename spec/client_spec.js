@@ -180,6 +180,116 @@ describe('Client', () => {
     })
   })
 
+  describe('host origin binding', () => {
+    const zendeskOrigin = 'https://subdomain.zendesk.com'
+
+    beforeEach(() => {
+      window.addEventListener.resetHistory()
+      source.postMessage.resetHistory()
+    })
+
+    function handshakeSent () {
+      return source.postMessage.getCalls().some((call) => {
+        return JSON.parse(call.args[0]).key === 'iframe.handshake'
+      })
+    }
+
+    it('does not listen or handshake when the origin is not a Zendesk host', () => {
+      const client = new Client({ origin: 'https://sub1.fakezendesk.com', appGuid, source })
+
+      expect(client._originRejected).to.equal(true)
+      expect(window.addEventListener).not.to.have.been.calledWith('message')
+      expect(handshakeSent()).to.equal(false)
+    })
+
+    it('still reports the invalid origin metric once', () => {
+      // eslint-disable-next-line no-new
+      new Client({ origin: 'https://sub1.fakezendesk.com', appGuid, source })
+
+      const trackCall = source.postMessage.getCalls().find((call) => {
+        return JSON.parse(call.args[0]).key === '__track__'
+      })
+      expect(JSON.parse(trackCall.args[0]).message.event_name).to.equal('invalid_sdk_origin')
+    })
+
+    it('rejects a host whose real parent origin differs from the origin parameter', () => {
+      const client = new Client({
+        origin: zendeskOrigin,
+        appGuid,
+        source,
+        ancestorOrigins: ['https://other.zendesk.com']
+      })
+
+      expect(client._originRejected).to.equal(true)
+      expect(handshakeSent()).to.equal(false)
+    })
+
+    it('accepts a host whose real parent origin matches the origin parameter', () => {
+      const client = new Client({
+        origin: zendeskOrigin,
+        appGuid,
+        source,
+        ancestorOrigins: [zendeskOrigin]
+      })
+
+      expect(client._originRejected).to.equal(false)
+      expect(window.addEventListener).to.have.been.calledWith('message')
+      expect(handshakeSent()).to.equal(true)
+    })
+
+    it('rejects a Zendesk host that is not in the app allowedOrigins list', () => {
+      const client = new Client({
+        origin: zendeskOrigin,
+        appGuid,
+        source,
+        allowedOrigins: ['https://mycompany.zendesk.com']
+      })
+
+      expect(client._originRejected).to.equal(true)
+      expect(handshakeSent()).to.equal(false)
+    })
+
+    it('accepts a Zendesk host that is in the app allowedOrigins list', () => {
+      const client = new Client({
+        origin: zendeskOrigin,
+        appGuid,
+        source,
+        allowedOrigins: [zendeskOrigin]
+      })
+
+      expect(client._originRejected).to.equal(false)
+      expect(handshakeSent()).to.equal(true)
+    })
+  })
+
+  describe('#isFramedByOrigin', () => {
+    it('passes when the browser does not expose ancestorOrigins', () => {
+      expect(clientUtils.isFramedByOrigin('https://a.zendesk.com', undefined)).to.equal(true)
+      expect(clientUtils.isFramedByOrigin('https://a.zendesk.com', [])).to.equal(true)
+    })
+
+    it('passes when the parent hides its origin', () => {
+      expect(clientUtils.isFramedByOrigin('https://a.zendesk.com', ['null'])).to.equal(true)
+    })
+
+    it('compares the immediate parent origin exactly', () => {
+      expect(clientUtils.isFramedByOrigin('https://a.zendesk.com', ['https://a.zendesk.com'])).to.equal(true)
+      expect(clientUtils.isFramedByOrigin('https://a.zendesk.com', ['https://b.zendesk.com'])).to.equal(false)
+    })
+  })
+
+  describe('#isOriginAllowedByApp', () => {
+    it('allows any origin when the app gives no list', () => {
+      expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com')).to.equal(true)
+      expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com', [])).to.equal(true)
+    })
+
+    it('only allows exact matches when the app gives a list', () => {
+      expect(clientUtils.isOriginAllowedByApp('https://a.zendesk.com', ['https://a.zendesk.com'])).to.equal(true)
+      expect(clientUtils.isOriginAllowedByApp('https://b.zendesk.com', ['https://a.zendesk.com'])).to.equal(false)
+    })
+  })
+
   describe('initialisation', () => {
     it('can be instantiated', () => {
       expect(subject).to.exist()

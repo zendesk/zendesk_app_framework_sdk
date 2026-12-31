@@ -32,6 +32,31 @@ describe('ZAFClient', () => {
       })
     })
 
+    describe('host origin binding', () => {
+      beforeEach(() => {
+        sandbox.stub(window, 'addEventListener')
+      })
+
+      it('passes the real parent origin to the client', () => {
+        const client = ZAFClient.init(null, {
+          hash: 'origin=https://subdomain.zendesk.com&app_guid=A2',
+          ancestorOrigins: ['https://other.zendesk.com']
+        })
+
+        expect(client._originRejected).to.equal(true)
+      })
+
+      it('passes allowedOrigins to the client', () => {
+        const loc = {
+          hash: 'origin=https://subdomain.zendesk.com&app_guid=A2',
+          ancestorOrigins: ['https://subdomain.zendesk.com']
+        }
+
+        expect(ZAFClient.init(null, loc, { allowedOrigins: ['https://subdomain.zendesk.com'] })._originRejected).to.equal(false)
+        expect(ZAFClient.init(null, loc, { allowedOrigins: ['https://mycompany.zendesk.com'] })._originRejected).to.equal(true)
+      })
+    })
+
     describe('given origin and app_guid are missing', () => {
       it("won't create a Client instance", () => {
         expect(ZAFClient.init()).to.equal(false)
